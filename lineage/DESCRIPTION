@@ -16,7 +16,9 @@ Suggests:
     rmarkdown,
     ggridges,
     tidyverse,
+    tidymodels,
     scuttle,
+    ggpubr,
     SummarizedExperiment
 VignetteBuilder: knitr
 License: GPL-3
