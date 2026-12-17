@@ -1,0 +1,110 @@
+---
+title: "Pseudotime Leave One Out"
+output: rmarkdown::html_vignette
+vignette: >
+  %\VignetteIndexEntry{pseudotime_loo}
+  %\VignetteEngine{knitr::rmarkdown}
+  %\VignetteEncoding{UTF-8}
+---
+
+```{r, include = FALSE}
+knitr::opts_chunk$set(
+  collapse = TRUE,
+  comment = "#>"
+)
+```
+
+
+```{r message=FALSE}
+library(lineage)
+library(tidyverse)
+library(tidymodels)
+library(SummarizedExperiment)
+
+LAMBDA <- 0.01
+n <- 25L
+
+# Helper to generate a SummarizedExperiment with random expression counts
+random_SE <- function(n_gene=1000,n_sample=100,seed=123) {
+	set.seed(seed)
+	x <- SummarizedExperiment(
+	  List(counts=matrix(runif(n_gene*n_sample),n_gene,n_sample,dimnames=list(str_c("Gene",seq(n_gene)),NULL)))
+	)
+	x$sugar_response <- runif(ncol(x))
+	x$sugar_response_level <- as_factor(x$sugar_response)
+	x
+}
+```
+
+
+
+# Load data
+
+```{r message=FALSE}
+x <- random_SE()
+```
+
+
+# Fit Ordinal Regression Model
+
+```{r message=FALSE}
+# Fit an ORM model on all the dataset (over-fitting)
+w0 <- lineage::orm_fit_pruned(assay(x,"counts"),y=x$sugar_response_level,LAMBDA=LAMBDA,n=n)
+
+# Use the over-fitted model to predict the input and see if it has learn something
+x$pred0 <- lineage::orm_predict(assay(x,"counts"),w0)
+```
+
+
+```{r message=FALSE}
+# Show agreement between predictions and real value
+colData(x) %>% 
+  as_tibble() %>% 
+  ggplot(aes(x=sugar_response,y=pred0)) + 
+  geom_point() + 
+  ggpubr::stat_cor() +
+	ggtitle("Prediction of model on the training set (overfitting)")
+```
+
+
+## ORM linear weights
+
+```{r fig.height=6, fig.width=4}
+# Show genes used by the model
+w0 %>% 
+  enframe("gene","weight") %>% 
+  mutate(gene = fct_reorder(gene,weight)) %>% 
+  ggplot(aes(x=weight,y=gene)) + 
+  geom_col() +
+	ggtitle("Linear model weights")
+```
+
+
+
+## Evaluation of model performance by Leave-one-out cross validation
+
+```{r}
+perf <- tibble(idx=seq(ncol(x))) %>% 
+  loo_cv() %>% 
+  mutate(perf = map(splits,~list({
+    trn <- x[,training(.)$idx]
+    tst <- x[,testing(.)$idx]
+    w <- lineage::orm_fit_pruned(assay(trn,"counts"),y=trn$sugar_response_level,LAMBDA=LAMBDA,n=n)
+    tst$pred <- lineage::orm_predict(assay(tst,"counts"),w)
+    list(w=w,tst_pred = tst$pred)
+  })))
+```
+
+
+
+
+
+
+
+
+
+
+
+
+
+
