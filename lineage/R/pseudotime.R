@@ -19,6 +19,7 @@ utils::globalVariables(c("strata.x", "strata.y", "y.x", "y.y", "n.x", "n.y"))
 #' @examples
 #' orm_balanced_cost_matrix(iris$Species)
 orm_balanced_cost_matrix <- function(y,strata=NULL) {
+	y <- as_factor(y)
 	n <- tibble(y,strata) %>%
 		group_by(across(everything())) %>%
 		dplyr::count() %>%
@@ -99,6 +100,7 @@ orm_fit <- function(counts,y,C=NULL,normalize_fun=orm_lognorm_counts,strata=NULL
 	if (is.null(C)) {
 		Cy <- orm_balanced_cost_matrix(y,strata=strata)
 	} else {
+		y <- as_factor(y)
 		Cy <- list(C=C,y=y)
 	}
 	logcounts <- normalize_fun(counts)
