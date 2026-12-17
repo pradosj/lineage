@@ -30,8 +30,7 @@ random_SE <- function(n_gene=1000,n_sample=100,seed=123) {
 	x <- SummarizedExperiment(
 	  List(counts=matrix(runif(n_gene*n_sample),n_gene,n_sample,dimnames=list(str_c("Gene",seq(n_gene)),NULL)))
 	)
-	x$sugar_response <- runif(ncol(x))
-	x$sugar_response_level <- as_factor(x$sugar_response)
+	x$ordinal_level <- runif(ncol(x)) %>% as_factor()
 	x
 }
 ```
@@ -49,20 +48,28 @@ x <- random_SE()
 
 ```{r message=FALSE}
 # Fit an ORM model on all the dataset (over-fitting)
-w0 <- lineage::orm_fit_pruned(assay(x,"counts"),y=x$sugar_response_level,LAMBDA=LAMBDA,n=n)
+w0 <- lineage::orm_fit_pruned(assay(x,"counts"),y=x$ordinal_level,LAMBDA=LAMBDA,n=n)
 
 # Use the over-fitted model to predict the input and see if it has learn something
 x$pred0 <- lineage::orm_predict(assay(x,"counts"),w0)
 ```
 
 
+
+
+## Show agreement between predictions and real value
+
+Even if input data is random, their might be a correlation between predictions
+and the target value because we use the model to predict the samples used to train it.
+
+
 ```{r message=FALSE}
-# Show agreement between predictions and real value
+
 colData(x) %>% 
   as_tibble() %>% 
-  ggplot(aes(x=sugar_response,y=pred0)) + 
+  ggplot(aes(x=as.integer(ordinal_level),y=pred0)) + 
   geom_point() + 
-  ggpubr::stat_cor() +
+  ggpubr::stat_cor(method = "spearman") +
 	ggtitle("Prediction of model on the training set (overfitting)")
 ```
 
@@ -83,16 +90,30 @@ w0 %>%
 
 ## Evaluation of model performance by Leave-one-out cross validation
 
-```{r}
+As input are random here we expect to see no correlation between predictions and target value
+
+```{r message=FALSE, include=FALSE}
 perf <- tibble(idx=seq(ncol(x))) %>% 
   loo_cv() %>% 
-  mutate(perf = map(splits,~list({
+  mutate(perf = map(splits,~{
     trn <- x[,training(.)$idx]
     tst <- x[,testing(.)$idx]
-    w <- lineage::orm_fit_pruned(assay(trn,"counts"),y=trn$sugar_response_level,LAMBDA=LAMBDA,n=n)
+    w <- lineage::orm_fit_pruned(assay(trn,"counts"),y=trn$ordinal_level,LAMBDA=LAMBDA,n=n)
     tst$pred <- lineage::orm_predict(assay(tst,"counts"),w)
-    list(w=w,tst_pred = tst$pred)
-  })))
+    list(w=w,tst = colData(tst) %>% as_tibble() %>% select(pred,ordinal_level))
+  }))
+```
+
+
+```{r}
+perf %>% 
+	unnest_wider(perf) %>% 
+	select(id,tst) %>% 
+	unnest(tst) %>% 
+	ggplot(aes(x=as.integer(ordinal_level),y=pred)) + 
+	geom_point() + 
+  ggpubr::stat_cor(method = "spearman") +
+	ggtitle("Prediction of model on the training set (overfitting)")	
 ```
 
 
