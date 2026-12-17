@@ -71,7 +71,7 @@ orm_predict <- function(counts,w,normalize_fun=orm_lognorm_counts) {
 	stopifnot(is.numeric(w))
 	stopifnot(!is.null(names(w)))
 	w <- w[names(w) %in% rownames(counts)]
-	as.vector(w %*% normalize_fun(counts[names(w),]))
+	as.vector(w %*% normalize_fun(counts[names(w),,drop=FALSE]))
 }
 
 
